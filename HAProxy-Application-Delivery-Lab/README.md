@@ -352,7 +352,27 @@ Starting with basic HTTP load balancing, the lab has evolved into a functional e
 The exercise reinforces the importance of understanding application availability and the relationship between network infrastructure, application services and security controls.
 
 **The learning continues!**
+## 14. Lab Evidence and Screenshots
 
+The following screenshots capture the actual test results obtained during the HAProxy application delivery and high-availability experiments.
+
+### 14.1 Backend Health Monitoring
+
+HAProxy runtime statistics showing the backend health-check results, including server availability and Layer 7 HTTP check status.
+
+![HAProxy Backend Health Checks](images/haproxy-health-checks.png)
+
+### 14.2 Round Robin Load Balancing
+
+Both Windows IIS backend servers are operational. HTTP requests sent through the HAProxy virtual IP are distributed between WebServer1 and WebServer2.
+
+![Round Robin Load Balancing](images/round-robin-both-servers.png)
+
+### 14.3 Backend Failure and Automatic Failover
+
+WebServer1 was deliberately stopped to simulate a backend failure. HAProxy detected the failure and successfully directed all five test requests to the remaining healthy backend, WebServer2.
+
+![HAProxy Automatic Failover](images/failover-webserver1-down.png)
 ---
 
 **Technologies:** HAProxy | Ubuntu 22.04 | Windows Server | IIS | PNETLab | HTTP | Round Robin | Layer 7 Health Checks | High Availability
