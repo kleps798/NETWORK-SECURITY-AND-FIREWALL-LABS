@@ -1,66 +1,73 @@
-# HAProxy Application Delivery & Load Balancing Lab
+# HAProxy Application Delivery, Load Balancing & High Availability Lab
 
-**Platform:** PNETLab  
+**Lab Platform:** PNETLab  
 **Load Balancer:** HAProxy 2.4.30  
 **Operating System:** Ubuntu 22.04 LTS  
 **Backend Servers:** Windows Server with IIS  
 **Load Balancing Algorithm:** Round Robin  
-**Application Protocol:** HTTP
+**Application Protocol:** HTTP  
+**Lab Status:** Phase 2 – Backend Health Monitoring and Failover Successfully Tested
 
 ---
 
-## 1. Overview
+## 1. Project Overview
 
 This project explores Application Delivery Controller (ADC) concepts through the deployment of HAProxy as an HTTP reverse proxy and load balancer.
 
-The lab follows my exploration of enterprise application delivery platforms, including F5 BIG-IP and Citrix NetScaler. Licensing limitations presented challenges in extending those environments, prompting me to explore HAProxy as an open-source alternative for practical application delivery learning.
+My application delivery learning journey initially involved exploring enterprise platforms such as F5 BIG-IP and Citrix NetScaler. However, licensing limitations presented challenges in extending those lab environments.
 
-The objective was to deploy a working load-balancing environment, distribute HTTP client requests across multiple backend web servers, and understand the underlying application delivery concepts.
+Rather than putting the learning on hold, I decided to explore HAProxy as an open-source alternative.
 
-The initial implementation successfully distributes HTTP requests between two Windows Server IIS backends using the Round Robin algorithm.
+Deployed on Ubuntu 22.04 within my PNETLab environment, HAProxy is configured to distribute HTTP client requests across two Windows Server IIS backend servers.
+
+The initial implementation successfully demonstrated Round Robin load balancing. The second phase extended the lab to include backend HTTP health monitoring, failure detection, traffic redistribution and automatic backend recovery.
 
 ## 2. Lab Objectives
 
 - Deploy HAProxy on Ubuntu 22.04.
 - Configure separate management and application interfaces.
-- Configure two Windows Server IIS backend servers.
+- Integrate two Windows Server IIS backend servers.
 - Implement HTTP reverse proxy functionality.
-- Configure Layer 7 load balancing using Round Robin.
-- Verify backend connectivity and HTTP responses.
-- Prepare the environment for health monitoring and automatic failover testing.
+- Configure Layer 7 HTTP load balancing using Round Robin.
+- Configure backend HTTP health checks.
+- Simulate backend service failure.
+- Verify traffic redistribution to the available backend.
+- Restore the failed backend and verify automatic recovery.
 
 ## 3. Network Architecture
 
 ### IP Addressing
 
-| Device | Operating System | Interface / Role | IP Address |
+| Device | Operating System | Role | IP Address |
 |---|---|---|---|
-| Windows Client | Windows | Client | 192.168.10.10 |
+| Windows Client | Windows | HTTP Client | 192.168.10.10 |
 | WebServer1 | Windows Server | IIS Backend 1 | 192.168.10.11 |
 | WebServer2 | Windows Server | IIS Backend 2 | 192.168.10.12 |
-| HAProxy | Ubuntu 22.04 | Management (ens3) | 192.168.56.205 |
-| HAProxy | Ubuntu 22.04 | Application (ens4) | 192.168.10.100 |
+| HAProxy | Ubuntu 22.04 | Management Interface (ens3) | 192.168.56.205 |
+| HAProxy | Ubuntu 22.04 | Application Interface (ens4) | 192.168.10.100 |
 
 **Application VIP:** 192.168.10.100:80
 
 **Management Gateway:** 192.168.56.2
 
-The HAProxy server uses two network interfaces:
+### Network Interface Design
 
-- `ens3`: Management connectivity through the VMware NAT network.
-- `ens4`: Application traffic between the client and backend servers.
+HAProxy uses two network interfaces:
 
-The default route is configured through the management interface.
+- **ens3:** Management connectivity through the VMware NAT network.
+- **ens4:** Application traffic between the Windows client and backend IIS servers.
+
+The default route is configured through the management interface, keeping management and application traffic on separate subnets.
 
 ## 4. HAProxy Configuration
 
-The configuration is located at:
+Configuration file:
 
 `/etc/haproxy/haproxy.cfg`
 
 ### Frontend Configuration
 
-The frontend receives HTTP connections on the application VIP.
+The frontend receives incoming HTTP connections on the application VIP.
 
 ```haproxy
 frontend web_frontend
@@ -70,7 +77,7 @@ frontend web_frontend
 
 ### Backend Configuration
 
-The backend defines the two IIS servers and distributes requests using Round Robin.
+The backend defines the two IIS servers and distributes requests using the Round Robin algorithm.
 
 ```haproxy
 backend web_servers
@@ -87,14 +94,14 @@ backend web_servers
 | `frontend` | Defines the client-facing listener |
 | `bind` | Specifies the listening IP and port |
 | `default_backend` | Directs requests to the backend pool |
-| `backend` | Defines the group of application servers |
+| `backend` | Defines the application server group |
 | `balance roundrobin` | Distributes requests sequentially |
 | `option httpchk GET /` | Configures HTTP health-check requests |
-| `server ... check` | Enables server health checking |
+| `server ... check` | Enables backend server health monitoring |
 
-## 5. Configuration Validation
+## 5. Configuration Validation and Service Verification
 
-Before starting the service, the HAProxy configuration was validated.
+Before starting HAProxy, the configuration was validated.
 
 Command:
 
@@ -108,10 +115,10 @@ Result:
 Configuration file is valid
 ```
 
-The HAProxy service was subsequently started and verified.
+HAProxy service status:
 
 ```bash
-sudo systemctl status haproxy
+sudo systemctl status haproxy --no-pager
 ```
 
 Result:
@@ -128,7 +135,7 @@ Command:
 sudo ss -lntp | grep ':80'
 ```
 
-Result:
+Observed listener:
 
 ```text
 LISTEN 0 4096 192.168.10.100:80 0.0.0.0:*
@@ -139,7 +146,7 @@ This confirmed that HAProxy was listening on the application VIP using TCP port 
 
 ## 6. Backend Connectivity Testing
 
-Before configuring load balancing, connectivity between HAProxy and the backend IIS servers was verified.
+Connectivity between HAProxy and both IIS backend servers was verified.
 
 Commands:
 
@@ -148,11 +155,204 @@ curl http://192.168.10.11
 curl http://192.168.10.12
 ```
 
-Both backend servers returned their respective IIS web pages successfully.
+Both servers returned their respective IIS web pages.
 
-### Backend Identification
-
-Each IIS server was configured with a unique welcome page:
+Each backend was assigned a unique welcome page to identify which server processed an incoming request:
 
 - WebServer1: `WELCOME TO WEBSERVER 1`
-- WebServer2: `WELCOME TO
+- WebServer2: `WELCOME TO WEBSERVER 2`
+
+## 7. Round Robin Load Balancing Verification
+
+Testing was performed from the Windows client using the HAProxy virtual IP.
+
+Command:
+
+```powershell
+curl.exe http://192.168.10.100
+```
+
+### Extract of Actual Test Results
+
+```text
+WELCOME TO WEBSERVER 1
+BackendServer 192.168.10.11
+
+WELCOME TO WEBSERVER 2
+Backend Server 192.168.10.12
+
+WELCOME TO WEBSERVER 1
+BackendServer 192.168.10.11
+```
+
+### Observed Result
+
+| Request | Selected Backend |
+|---|---|
+| 1 | WebServer1 |
+| 2 | WebServer2 |
+| 3 | WebServer1 |
+
+**Result: Successful Round Robin HTTP load balancing.**
+
+The client accessed a single virtual IP while HAProxy distributed requests across both backend IIS servers.
+
+## 8. Backend Health Monitoring
+
+HAProxy's administrative statistics socket was used to inspect backend server status.
+
+The `socat` utility was installed to communicate with the HAProxy runtime socket.
+
+Command:
+
+```bash
+echo "show stat" | sudo socat stdio /run/haproxy/admin.sock | grep web_servers
+```
+
+### Initial Health Status
+
+Both backend servers reported:
+
+- `UP`
+- `L7OK`
+- HTTP response code `200`
+- `Layer7 check passed`
+
+This confirmed that both IIS servers were available and successfully responding to HAProxy's HTTP health checks.
+
+## 9. Backend Failure Detection and Traffic Failover
+
+A controlled failure scenario was introduced to verify HAProxy's ability to detect an unavailable backend.
+
+### Failure Simulation
+
+On Windows Server 1, the IIS World Wide Web Publishing Service was stopped using PowerShell:
+
+```powershell
+Stop-Service W3SVC
+```
+
+HAProxy subsequently detected that WebServer1 was no longer accepting HTTP connections.
+
+### Observed Backend Status
+
+| Backend | IP Address | Observed Status |
+|---|---|---|
+| WebServer1 | 192.168.10.11 | DOWN |
+| WebServer2 | 192.168.10.12 | UP |
+
+The HAProxy statistics output showed:
+
+```text
+web1 ... DOWN ... Layer4 connection problem
+web2 ... UP ... L7OK ... 200
+```
+
+WebServer1 was removed from the eligible backend pool while WebServer2 remained operational.
+
+### Traffic Verification During Failure
+
+Five consecutive HTTP requests were sent from the Windows client through the HAProxy VIP.
+
+Command:
+
+```powershell
+1..5 | ForEach-Object { curl.exe -s http://192.168.10.100 }
+```
+
+Extract of actual results:
+
+```text
+WELCOME TO WEBSERVER 2
+Backend Server 192.168.10.12
+
+WELCOME TO WEBSERVER 2
+Backend Server 192.168.10.12
+
+WELCOME TO WEBSERVER 2
+Backend Server 192.168.10.12
+
+WELCOME TO WEBSERVER 2
+Backend Server 192.168.10.12
+
+WELCOME TO WEBSERVER 2
+Backend Server 192.168.10.12
+```
+
+**Result: All five requests were successfully served by WebServer2.**
+
+This demonstrated that HAProxy excluded the unavailable backend and continued forwarding application traffic to the healthy server.
+
+## 10. Backend Recovery and Load Balancing Restoration
+
+After confirming successful failover, IIS was restarted on WebServer1.
+
+Command:
+
+```powershell
+Start-Service W3SVC
+```
+
+HAProxy's health monitoring detected that WebServer1 had recovered and automatically returned it to the eligible backend pool.
+
+### Recovery Verification
+
+Five additional HTTP requests were sent through the HAProxy VIP.
+
+Observed response sequence:
+
+| Request | Backend |
+|---|---|
+| 1 | WebServer2 |
+| 2 | WebServer1 |
+| 3 | WebServer2 |
+| 4 | WebServer1 |
+| 5 | WebServer2 |
+
+**Result: Successful backend recovery and restoration of Round Robin load balancing.**
+
+No manual backend reconfiguration was required to return WebServer1 to service.
+
+## 11. Technical Concepts Demonstrated
+
+This lab has provided practical experience with:
+
+- Application Delivery Controller architecture.
+- Reverse proxy functionality.
+- Layer 7 HTTP load balancing.
+- Round Robin distribution algorithm.
+- Frontend and backend configuration.
+- Virtual IP and listener configuration.
+- Backend HTTP health monitoring.
+- Failure detection and backend exclusion.
+- Traffic redistribution during backend failure.
+- Automatic backend recovery.
+- Windows IIS integration with a Linux-based load balancer.
+- HAProxy runtime statistics and administrative socket.
+
+## 12. Future Lab Enhancements
+
+The next phase will extend the topology to introduce additional application delivery and security capabilities.
+
+Planned activities:
+
+1. Integrate a Palo Alto Networks firewall into the application delivery topology.
+2. Implement network segmentation and traffic security policies.
+3. Explore HTTPS termination and TLS certificate configuration.
+4. Integrate ModSecurity and OWASP Core Rule Set (CRS) for Web Application Firewall capabilities.
+5. Explore HAProxy ACLs and advanced traffic-routing policies.
+6. Implement logging, monitoring and troubleshooting.
+
+## 13. Conclusion
+
+This project demonstrates how an open-source platform can provide a practical environment for understanding core Application Delivery Controller concepts.
+
+Starting with basic HTTP load balancing, the lab has evolved into a functional environment demonstrating backend health monitoring, failure detection, traffic failover and automatic recovery.
+
+The exercise reinforces the importance of understanding application availability and the relationship between network infrastructure, application services and security controls.
+
+**The learning continues!**
+
+---
+
+**Technologies:** HAProxy | Ubuntu 22.04 | Windows Server | IIS | PNETLab | HTTP | Round Robin | Layer 7 Health Checks | High Availability
