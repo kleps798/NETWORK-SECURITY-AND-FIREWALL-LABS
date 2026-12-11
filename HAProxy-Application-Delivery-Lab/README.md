@@ -373,6 +373,109 @@ Both Windows IIS backend servers are operational. HTTP requests sent through the
 WebServer1 was deliberately stopped to simulate a backend failure. HAProxy detected the failure and successfully directed all five test requests to the remaining healthy backend, WebServer2.
 
 ![HAProxy Automatic Failover](images/failover-webserver1-down.png)
+
+## Phase 3 – Palo Alto Firewall Integration and Security Enforcement
+
+### 1. Lab Objective
+
+Integrated a Palo Alto Networks VM-Series firewall with the existing HAProxy application delivery environment to control and inspect HTTP traffic between the client network and application server network.
+
+### 2. Network Architecture
+
+| Component | IP Address | Role |
+|---|---|---|
+| Windows Client | 192.168.20.10 | HTTP client |
+| Palo Alto ethernet1/1 | 192.168.20.1/24 | Client-side gateway |
+| Palo Alto ethernet1/2 | 192.168.10.1/24 | Application-side gateway |
+| HAProxy VIP | 192.168.10.100 | Application delivery |
+| WebServer 1 | 192.168.10.11 | IIS backend |
+| WebServer 2 | 192.168.10.12 | IIS backend |
+
+### 3. Firewall Configuration
+
+Configured the Palo Alto interfaces as Layer 3 interfaces and assigned them to the following security zones:
+
+- CLIENT – 192.168.20.0/24
+- APP-SERVERS – 192.168.10.0/24
+
+Created a security policy:
+
+**Allow-Client-To-Proxy**
+
+- Source Zone: CLIENT
+- Source Address: 192.168.20.0/24
+- Destination Zone: APP-SERVERS
+- Destination Address: 192.168.10.100
+- Application: web-browsing
+- Service: application-default
+- Action: Allow
+- Logging: Session End
+
+### 4. HAProxy Return Routing
+
+Added a specific route on the HAProxy Ubuntu server to ensure client traffic returns through the Palo Alto firewall without disturbing the existing management default route.
+
+```bash
+sudo ip route add 192.168.20.0/24 via 192.168.10.1 dev ens4
+```
+
+### 5. Application Delivery Validation
+
+Tested HTTP access from the Windows client:
+
+```powershell
+curl.exe http://192.168.10.100
+```
+
+Repeated requests confirmed successful round-robin distribution between:
+
+- WebServer 1 – 192.168.10.11
+- WebServer 2 – 192.168.10.12
+
+### 6. Firewall Security Enforcement
+
+Conducted two security policy tests:
+
+**Test A – Allow Traffic**
+
+With `Allow-Client-To-Proxy` enabled, HTTP requests successfully traversed the Palo Alto firewall and reached HAProxy.
+
+Palo Alto Traffic Logs confirmed:
+
+- Source: 192.168.20.10
+- Destination: 192.168.10.100
+- Destination Port: 80
+- Application: web-browsing
+- Action: allow
+- Matching Rule: Allow-Client-To-Proxy
+
+**Test B – Deny Traffic**
+
+Disabled the allow policy and tested HTTP access again.
+
+The Windows client received connection timeout errors, confirming that application access was blocked.
+
+An explicit deny rule, `DENY-Client-To-Proxy`, was subsequently configured with session-end logging to provide visibility into denied traffic.
+
+### 7. Skills Demonstrated
+
+- Palo Alto Layer 3 interface configuration
+- Security zones and interzone traffic control
+- Security policy creation and rule evaluation
+- Application identification (App-ID)
+- Traffic log analysis
+- Firewall enforcement and deny testing
+- Linux static routing
+- HAProxy reverse proxy integration
+- HTTP application delivery and round-robin load balancing
+
+### 8. Next Planned Enhancements
+
+- HTTPS termination and TLS certificate configuration on HAProxy
+- Palo Alto security profiles and threat prevention
+- Advanced HAProxy load-balancing and persistence
+- Enhanced application traffic monitoring
+
 ---
 
 **Technologies:** HAProxy | Ubuntu 22.04 | Windows Server | IIS | PNETLab | HTTP | Round Robin | Layer 7 Health Checks | High Availability
