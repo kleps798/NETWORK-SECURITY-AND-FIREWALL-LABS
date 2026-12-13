@@ -476,6 +476,24 @@ An explicit deny rule, `DENY-Client-To-Proxy`, was subsequently configured with 
 - Advanced HAProxy load-balancing and persistence
 - Enhanced application traffic monitoring
 
+### Phase 4: HTTPS / SSL-TLS Termination
+
+Implemented HTTPS termination on HAProxy using a self-signed SSL certificate.
+
+**Configuration and validation:**
+- Generated an RSA 2048-bit self-signed certificate.
+- Combined certificate and private key into a PEM file.
+- Configured HTTPS frontend on TCP port 443.
+- Preserved the existing HTTP frontend on TCP port 80.
+- Validated HAProxy configuration and service status.
+- Verified HTTPS connectivity from the Windows client.
+- Confirmed round-robin distribution across both IIS backend servers.
+- Troubleshot and restored the HAProxy return route through the Palo Alto firewall.
+
+**Result:** Successful HTTPS access with HTTP 200 responses and load balancing across both backend web servers.
+
+**Evidence:** See the screenshots in the `screenshots` directory.
+
 ---
 
 **Technologies:** HAProxy | Ubuntu 22.04 | Windows Server | IIS | PNETLab | HTTP | Round Robin | Layer 7 Health Checks | High Availability
