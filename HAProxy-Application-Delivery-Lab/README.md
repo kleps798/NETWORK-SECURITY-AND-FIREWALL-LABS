@@ -494,6 +494,48 @@ Implemented HTTPS termination on HAProxy using a self-signed SSL certificate.
 
 **Evidence:** See the screenshots in the `screenshots` directory.
 
+
+### Phase 5: HTTP-to-HTTPS Redirection
+
+**Objective:** Enforce secure client access by automatically redirecting HTTP requests to HTTPS.
+
+**Implementation:**
+
+Updated the HAProxy HTTP frontend configuration to redirect incoming HTTP requests on TCP port 80 to HTTPS on TCP port 443.
+
+```haproxy
+frontend web_frontend
+    bind 192.168.10.100:80
+    redirect scheme https code 301
+```
+
+The existing HTTPS frontend continues to handle encrypted client connections and forwards requests to the IIS backend pool.
+
+**Validation and testing:**
+
+- Validated the HAProxy configuration successfully.
+- Restarted HAProxy and confirmed the service was active.
+- Tested HTTP access using Windows `curl`.
+- Verified the HTTP response code `301 Moved Permanently`.
+- Confirmed the `Location` header pointed to `https://192.168.10.100/`.
+- Tested using a web browser and confirmed automatic redirection from HTTP to HTTPS.
+- Verified the application remained accessible through the HTTPS frontend.
+
+**Expected result:**
+
+HTTP requests are automatically redirected to HTTPS, ensuring clients access the application through the encrypted frontend.
+
+**Technical concepts demonstrated:**
+- HTTP 301 permanent redirection.
+- HTTPS enforcement.
+- HAProxy frontend configuration.
+- TLS termination.
+- Application delivery security.
+
+**Evidence:** See screenshots 04–06 in the `screenshots` directory.
+
 ---
 
 **Technologies:** HAProxy | Ubuntu 22.04 | Windows Server | IIS | PNETLab | HTTP | Round Robin | Layer 7 Health Checks | High Availability
+
+
