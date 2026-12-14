@@ -534,6 +534,179 @@ HTTP requests are automatically redirected to HTTPS, ensuring clients access the
 
 **Evidence:** See screenshots 04–06 in the `screenshots` directory.
 
+
+# HAProxy HTTPS Frontend & Backend TLS Verification
+
+## 1. Overview
+
+This lab extends the HAProxy Application Delivery environment by introducing HTTPS communication between the client, HAProxy load balancer and backend IIS web servers.
+
+The objective was to demonstrate secure application delivery using TLS encryption on both sides of HAProxy, including backend certificate validation.
+
+The implementation covers:
+
+- HTTPS access through the HAProxy virtual IP.
+- TLS communication between HAProxy and backend IIS servers.
+- Backend server certificate validation.
+- SNI and hostname verification.
+- HTTPS health checks.
+- Round-robin load balancing over HTTPS.
+
+## 2. Lab Topology
+
+| Component | IP Address | Role |
+|---|---|---|
+| Windows Client | 192.168.20.10 | HTTPS client |
+| Palo Alto Firewall | 192.168.20.1 / 192.168.10.1 | Traffic security and segmentation |
+| HAProxy | 192.168.10.100 | HTTPS frontend and load balancer |
+| WebServer1 | 192.168.10.11 | IIS backend |
+| WebServer2 | 192.168.10.12 | IIS backend |
+
+**Application delivery flow:**
+
+`Windows Client → Palo Alto Firewall → HAProxy HTTPS VIP → IIS Backend Servers`
+
+## 3. Backend Certificate Preparation
+
+The IIS backend certificates were exported from the Windows web servers and transferred to the Ubuntu HAProxy server.
+
+The certificates were placed in the backend certificate directory for use during TLS verification.
+
+The certificate details were inspected using OpenSSL to confirm:
+
+- Certificate subject and issuer.
+- Certificate validity period.
+- SHA-256 fingerprint.
+- Subject Alternative Name (SAN).
+- DNS hostname associated with each certificate.
+
+## 4. Certificate Validation
+
+OpenSSL was used to inspect the exported backend certificates.
+
+Example commands:
+
+```bash
+openssl x509 -in WebServer1-Cert.cer -inform DER -noout -subject -issuer
+
+openssl x509 -in WebServer2-Cert.cer -inform DER -noout -subject -issuer
+```
+
+Additional certificate information:
+
+```bash
+openssl x509 -in WebServer1-Cert.cer -inform DER -noout -fingerprint -sha256 -dates -ext subjectAltName
+```
+
+The same validation was performed for WebServer2.
+
+The certificate information confirmed the expected DNS identities and validity periods.
+
+## 5. HAProxy Backend TLS Configuration
+
+The HAProxy backend configuration was updated to establish encrypted connections to both IIS servers.
+
+The configuration includes:
+
+- SSL communication to backend servers on TCP port 443.
+- Certificate verification using the configured CA certificate files.
+- Hostname verification.
+- SNI configuration.
+- HTTP health checks.
+
+The backend configuration follows this structure:
+
+```haproxy
+backend web_servers
+    balance roundrobin
+    option httpchk GET /
+
+    server web1 192.168.10.11:443 ssl verify required \
+        ca-file /etc/haproxy/certs/backend-ca/WEB1.pem \
+        verifyhost WEB1 sni str(WEB1) check
+
+    server web2 192.168.10.12:443 ssl verify required \
+        ca-file /etc/haproxy/certs/backend-ca/WEB2.pem \
+        verifyhost WIN-UP2GAPKSGG0 sni str(WIN-UP2GAPKSGG0) check
+```
+
+**Note:** The hostname used for each backend must match the identity presented by its certificate. The configuration above documents the hostname identities used in this lab.
+
+## 6. Configuration Validation and Service Status
+
+Before applying the configuration, HAProxy syntax was validated:
+
+```bash
+sudo haproxy -c -f /etc/haproxy/haproxy.cfg
+```
+
+The configuration passed validation.
+
+The HAProxy service was restarted and confirmed active and running:
+
+```bash
+sudo systemctl restart haproxy
+
+sudo systemctl status haproxy
+```
+
+## 7. Backend Health Verification
+
+The HAProxy statistics socket was used to inspect backend server status:
+
+```bash
+echo "show stat" | sudo socat stdio /run/haproxy/admin.sock
+```
+
+The backend health checks confirmed:
+
+- WebServer1: UP
+- WebServer2: UP
+- Layer 7 health checks passed.
+- HTTP health-check responses returned successfully.
+
+This confirmed that HAProxy could establish and validate HTTPS connections to both backend IIS servers.
+
+## 8. HTTPS Application Testing
+
+HTTPS connectivity was tested from the client using the HAProxy virtual IP:
+
+```powershell
+curl.exe -sk https://192.168.10.100/
+```
+
+The response confirmed successful application delivery through the HTTPS frontend.
+
+Repeated HTTPS requests were then used to observe backend distribution.
+
+Both IIS servers returned their respective application responses through the HAProxy virtual IP.
+
+## 9. Key Learning Outcomes
+
+This exercise provided practical experience with:
+
+1. HTTPS application delivery using HAProxy.
+2. TLS encryption between HAProxy and backend web servers.
+3. Backend certificate verification.
+4. Certificate subject and SAN inspection using OpenSSL.
+5. SNI and hostname verification.
+6. HTTPS health checks and backend availability monitoring.
+7. Round-robin load balancing over HTTPS.
+8. Configuration validation and HAProxy service troubleshooting.
+
+## 10. Conclusion
+
+The lab successfully demonstrated HTTPS-based application delivery through HAProxy, with encrypted connections to both backend IIS servers and certificate verification enabled.
+
+Both backend servers passed their Layer 7 health checks and successfully served HTTPS requests through the HAProxy virtual IP.
+
+This exercise builds on the earlier HTTP load-balancing, backend health-check, failover and Palo Alto firewall integration phases.
+
+It provides a practical foundation for understanding reverse proxies, TLS termination, backend TLS re-encryption and secure enterprise application delivery.
+
+---
+
+**Environment:** PNETLab | Ubuntu 22.04 | HAProxy 2.4.30 | Windows Server IIS | Palo Alto VM-Series
 ---
 
 **Technologies:** HAProxy | Ubuntu 22.04 | Windows Server | IIS | PNETLab | HTTP | Round Robin | Layer 7 Health Checks | High Availability
