@@ -333,6 +333,320 @@ All three services were confirmed as `active (running)`:
 This confirms that the Zabbix monitoring engine, local monitoring agent and web server are running successfully.
 
 **Next milestone:** Access the Zabbix frontend at `http://192.168.56.207/zabbix` and complete the initial web configuration.
+
+## 13. Zabbix Web Frontend Configuration
+
+After starting Zabbix Server, Zabbix Agent 2 and Apache2, the web frontend was accessed from the Windows host using:
+
+```text
+http://192.168.56.207/zabbix/
+```
+
+The Zabbix 8.0 initial configuration wizard was successfully displayed.
+
+### 13.1 Configure Database Connection
+
+The frontend initially displayed MySQL as the default database type.
+
+Since PostgreSQL 18 had already been installed and configured, PostgreSQL was selected.
+
+Database configuration:
+
+| Parameter | Value |
+|---|---|
+| Database type | PostgreSQL |
+| Database host | localhost |
+| Database port | 0 (default) |
+| Database name | zabbix |
+| Database schema | Blank |
+| Database user | zabbix |
+| Database password | Configured PostgreSQL password |
+| Database TLS | Disabled for this isolated lab |
+
+The database connection was accepted successfully.
+
+### 13.2 Configure Zabbix Frontend Settings
+
+The following settings were configured:
+
+| Parameter | Value |
+|---|---|
+| Zabbix server name | NIC-Monitoring-Lab |
+| Default timezone | Indian/Mauritius |
+| Default theme | Blue |
+| Web interface encryption | Disabled for initial lab deployment |
+
+The pre-installation summary confirmed the PostgreSQL connection parameters and frontend configuration.
+
+### 13.3 Complete Installation and Login
+
+The Zabbix frontend installation completed successfully.
+
+Default initial web login credentials:
+
+```text
+Username: Admin
+Password: zabbix
+```
+
+The default password should be changed immediately after the first login.
+
+---
+
+## 14. Troubleshooting the Zabbix Web Frontend
+
+During initial access, the browser returned an Apache HTTP 404 Not Found response.
+
+The following troubleshooting steps were performed.
+
+### 14.1 Verify Apache Zabbix Configuration
+
+```bash
+ls -l /etc/apache2/conf-enabled/ | grep zabbix
+```
+
+The Zabbix configuration was found enabled:
+
+```text
+zabbix.conf -> ../conf-available/zabbix.conf
+```
+
+Inspect the configuration:
+
+```bash
+sudo cat /etc/apache2/conf-available/zabbix.conf
+```
+
+The configuration contained the following Alias:
+
+```apache
+Alias /zabbix /usr/share/zabbix/ui
+```
+
+### 14.2 Verify Zabbix Frontend Files
+
+```bash
+ls -ld /usr/share/zabbix /usr/share/zabbix/ui
+```
+
+Verify the frontend entry point:
+
+```bash
+ls -l /usr/share/zabbix/ui/index.php
+```
+
+Both the frontend directory and `index.php` were present.
+
+### 14.3 Identify Missing Apache Proxy Modules
+
+Inspect Apache's active configuration:
+
+```bash
+sudo apache2ctl -S
+```
+
+An error was returned:
+
+```text
+Invalid command 'ProxyTimeout'
+```
+
+This indicated that the required Apache proxy module was not enabled.
+
+Enable the required modules:
+
+```bash
+sudo a2enmod proxy proxy_fcgi
+```
+
+Validate Apache configuration:
+
+```bash
+sudo apache2ctl configtest
+```
+
+Expected result:
+
+```text
+Syntax OK
+```
+
+Restart Apache:
+
+```bash
+sudo systemctl restart apache2
+```
+
+### 14.4 Verify the Zabbix URL
+
+Test the frontend locally:
+
+```bash
+curl -I http://localhost/zabbix
+```
+
+Apache returned:
+
+```text
+HTTP/1.1 301 Moved Permanently
+```
+
+This redirected the request to `/zabbix/`, which is normal directory URL behaviour.
+
+The Zabbix frontend was subsequently accessed successfully using:
+
+```text
+http://192.168.56.207/zabbix/
+```
+
+### 14.5 Enable PHP PostgreSQL Support
+
+Initially, PostgreSQL was not available in the Zabbix frontend database type dropdown.
+
+The PHP PostgreSQL extensions were checked:
+
+```bash
+php -m | grep -Ei 'pgsql|pdo_pgsql'
+```
+
+No output was returned, indicating that the extensions were not loaded.
+
+Install the PHP 8.5 PostgreSQL extension:
+
+```bash
+sudo apt install php8.5-pgsql
+```
+
+Verify the extensions:
+
+```bash
+php -m | grep -Ei 'pgsql|pdo_pgsql'
+```
+
+Expected output:
+
+```text
+pdo_pgsql
+pgsql
+```
+
+Restart PHP-FPM and Apache:
+
+```bash
+sudo systemctl restart php8.5-fpm apache2
+```
+
+Verify PHP-FPM:
+
+```bash
+sudo systemctl status php8.5-fpm --no-pager
+```
+
+The service was confirmed active and running.
+
+After refreshing the Zabbix setup wizard, PostgreSQL appeared in the database type dropdown.
+
+**Lesson learned:** Installing a database server does not automatically provide the application runtime with database connectivity. The relevant PHP database extension must also be installed and loaded.
+
+---
+
+## 15. First Successful Zabbix Login
+
+After completing the configuration wizard, the Zabbix login page was displayed.
+
+The default administrator credentials were used for the initial login.
+
+The Zabbix Global View dashboard was successfully accessed.
+
+### 15.1 Initial Dashboard Observations
+
+The first dashboard displayed monitoring information from the Zabbix server itself.
+
+Initial observations included:
+
+| Parameter | Observed value |
+|---|---|
+| Zabbix Server | Running |
+| Zabbix Server version | 8.0.1 |
+| Frontend version | 8.0.1 |
+| Number of hosts | 1 |
+| Available hosts | 1 |
+| Enabled items | 152 |
+| Disabled items | 0 |
+| Not supported items | 11 |
+| Memory utilisation | Approximately 14.37% |
+| CPU utilisation | Approximately 2.21% |
+
+The dashboard also displayed:
+
+- Top hosts by CPU utilisation.
+- System information.
+- Host availability.
+- Problems by severity.
+- Memory and CPU utilisation graphs.
+- Values per second.
+
+These observations confirm that the monitoring platform is collecting information from its own Zabbix server.
+
+**Evidence:** Capture and commit the initial Zabbix Global View dashboard screenshot.
+
+Suggested screenshot filename:
+
+```text
+zabbix-global-dashboard.png
+```
+
+---
+
+## 16. Current Implementation Status
+
+| Component | Status |
+|---|---|
+| Ubuntu Server 26.04.1 LTS | Completed |
+| Static IP configuration | Completed |
+| PostgreSQL 18 | Completed |
+| Zabbix Server 8.0.1 | Completed |
+| Zabbix Agent 2 | Completed |
+| Apache2 | Completed |
+| PHP 8.5 and PHP-FPM | Completed |
+| PHP PostgreSQL extension | Completed |
+| Database schema import | Completed |
+| Zabbix frontend configuration | Completed |
+| Initial administrator login | Completed |
+| Global View dashboard access | Completed |
+| Infrastructure device onboarding | Pending |
+| Grafana installation | Pending |
+| Grafana-Zabbix integration | Pending |
+| Infrastructure dashboards | Pending |
+
+---
+
+## 17. Next Implementation Phase: Infrastructure Monitoring
+
+The next phase will focus on integrating the monitoring server with the existing PNETLab infrastructure.
+
+Planned monitoring targets:
+
+1. Zabbix monitoring server using Agent 2.
+2. Cisco routers and switches using SNMP and ICMP.
+3. Palo Alto VM-Series firewall.
+4. Ubuntu NGINX/ModSecurity WAF.
+5. HAProxy load balancer.
+6. Windows IIS application servers.
+
+Monitoring objectives include:
+
+- Device availability and uptime.
+- CPU and memory utilisation.
+- Disk utilisation.
+- Network interface status and bandwidth.
+- Interface errors and packet drops.
+- Application delivery service availability.
+- Monitoring alerts and event history.
+
+Grafana will subsequently be integrated with Zabbix to provide visual infrastructure dashboards.
+
+The longer-term roadmap will extend into API monitoring, application availability monitoring, synthetic monitoring and application performance monitoring.
 ---
 
 **Lab purpose:** Build practical skills in infrastructure monitoring, observability, availability management and proactive incident detection using open-source monitoring technologies.
