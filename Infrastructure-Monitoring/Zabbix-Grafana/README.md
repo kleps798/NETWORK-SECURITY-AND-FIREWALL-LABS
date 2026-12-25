@@ -649,4 +649,61 @@ Grafana will subsequently be integrated with Zabbix to provide visual infrastruc
 The longer-term roadmap will extend into API monitoring, application availability monitoring, synthetic monitoring and application performance monitoring.
 ---
 
+## HAProxy Server Monitoring Integration
+
+### Environment
+
+| Parameter | Configuration |
+|---|---|
+| Server | HAProxy |
+| Operating System | Ubuntu Server 22.04 |
+| Management IP | 192.168.56.205 |
+| Monitoring Server | 192.168.56.207 |
+| Monitoring Agent | Zabbix Agent 2 |
+| Agent Version | 8.0.1 |
+| Agent Port | TCP 10050 |
+
+### Implementation
+
+1. Installed the official Zabbix 8.0 repository for Ubuntu 22.04.
+2. Installed Zabbix Agent 2 version 8.0.1.
+3. Configured the agent to communicate with the Zabbix monitoring server.
+4. Configured the agent hostname as `HAProxy`.
+5. Enabled and started the Zabbix Agent 2 service.
+6. Verified that the agent was listening on TCP port 10050.
+7. Installed Zabbix Get on the monitoring server.
+8. Successfully tested agent connectivity using:
+
+```bash
+zabbix_get -s 192.168.56.205 -k agent.ping
+```
+
+Expected response:
+
+```text
+1
+```
+
+9. Added HAProxy as a monitored host in Zabbix.
+10. Linked the `Linux by Zabbix agent` template.
+11. Confirmed green ZBX availability and successful collection of Linux monitoring metrics.
+
+### Monitoring Evidence
+
+Screenshots:
+- `screenshots/haproxy-host-availability.png`
+- `screenshots/haproxy-latest-data.png`
+
+### Monitoring Metrics
+
+The Linux template provides visibility into:
+- CPU utilisation and CPU states.
+- Available memory and memory utilisation.
+- Disk utilisation and filesystem capacity.
+- Network interface traffic.
+- System load and uptime.
+- Other operating system health indicators.
+
+**Implementation status:** HAProxy successfully integrated into Zabbix monitoring. Actual metric collection verified through Latest data.
+
 **Lab purpose:** Build practical skills in infrastructure monitoring, observability, availability management and proactive incident detection using open-source monitoring technologies.
